@@ -1,0 +1,289 @@
+"""새 디자인(한 화면 = 메시지 하나, BGM 없음): mat=발성은 노래의 재료, app=아포지오. 사용: python3 redesign.py mat|app [prev]"""
+import sys, math, os
+sys.path.insert(0, '/home/claude/pix/sig'); sys.path.insert(0, '/home/claude/pix/alt')
+from passaggio_v2 import BG0, headline, footer, burst, TXT, CHEST, HEAD, RED_, GREEN, concept_card
+from kit import *
+
+SUB = (200, 210, 224)
+ING = Image.open('/home/claude/pix/toon/assets/ingredients.png').convert('RGBA')
+def _shadowed(path):
+    im = Image.open(path).convert('RGBA'); w, h = im.size
+    out = Image.new('RGBA', (w + 40, h + 50), (0, 0, 0, 0))
+    sh = Image.new('RGBA', out.size, (0, 0, 0, 0)); ImageDraw.Draw(sh).ellipse((40, h - 4, w, h + 22), fill=(0, 0, 0, 80))
+    out = Image.alpha_composite(out, sh.filter(ImageFilter.GaussianBlur(8))); out.alpha_composite(im, (20, 10))
+    return out
+FL = '/home/claude/assets/gemini/'   # 제미나이 손그림 일러스트 (2026-12-05)
+_F = {k: k + '.png' for k in ['meat', 'carrot', 'egg', 'onion', 'tomato', 'salt']}; _F['stew'] = 'stew_cut.png'
+RAW = {k: _shadowed(FL + v) for k, v in _F.items()}
+
+def sprite(im, img, cx, cy, w, t=1.0):
+    if t <= 0: return
+    s = ease_back(min(1, t / 0.4)); ww = max(1, int(w * s)); hh = max(1, int(img.height * ww / img.width))
+    r = img.resize((ww, hh), Image.LANCZOS)
+    im.paste(r, (int(cx - ww / 2), int(cy - hh / 2)), r)
+
+def chip(d, cx, cy, text, col, t, size=62, pad=34):
+    if t <= 0: return
+    s = max(0.2, ease_back(min(1, t / 0.3))); f = DH(max(8, int(size * s)))
+    tw = f.getlength(text); h = size * s * 1.5
+    d.rounded_rectangle((cx - tw / 2 - pad, cy - h / 2, cx + tw / 2 + pad, cy + h / 2), radius=18, fill=col)
+    d.text((cx, cy - size * s * 0.52), text, font=f, fill=(20, 22, 28), anchor='ma')
+
+def remember(line):
+    def f(lt, fi, T):
+        im = BG0.copy(); d = ImageDraw.Draw(im)
+        e = ease_back(min(1, lt / 0.4))
+        if e > 0.05:
+            bw, bh = int(900 * e), int(420 * e); x0, y0 = (W - bw) // 2, 360
+            d.rounded_rectangle((x0, y0, x0 + bw, y0 + bh), radius=36, fill=(255, 255, 255))
+            d.polygon([(W // 2 - 40, y0 + bh - 2), (W // 2 + 40, y0 + bh - 2), (W // 2, y0 + bh + 80)], fill=(255, 255, 255))
+            if lt > 0.4:
+                d.text((W // 2, y0 + 70), '이것만 꼭 기억해 두세요!', font=DH(70), fill=(20, 22, 26), anchor='ma')
+                ls = line.split('\n'); fs = 76 if len(ls) == 1 else 66
+                for j, l in enumerate(ls): d.text((W // 2, y0 + (220 if len(ls) == 1 else 180 + j * 86)), l, font=DH(fs), fill=(214, 120, 20), anchor='ma')
+        ch, bob = character(fi, T, True, 3)
+        im.paste(ch, ((W - ch.width) // 2, H - ch.height + 40 + bob), ch)
+        return im
+    return f
+
+def char_at(im, fi, T, x, bottom, scale=2, talking=False, t=1.0):
+    ch, bob = character(fi, T, talking, scale)
+    off = int((1 - ease_back(min(1, t / 0.5))) * 300)
+    im.paste(ch, (int(x), int(bottom - ch.height + bob + off)), ch)
+    return ch
+
+def save_bubble(d, lt):
+    if lt > 0.6:
+        d.rounded_rectangle((120, 760, W - 120, 940), radius=26, fill=(255, 255, 255))
+        d.text((W // 2, 786), '저장해 두고', font=DH(60), fill=(20, 22, 26), anchor='ma')
+        d.text((W // 2, 860), '연습할 때 꺼내 보세요', font=DH(60), fill=(200, 120, 20), anchor='ma')
+        d.polygon([(W // 2 - 30, 938), (W // 2 + 30, 938), (W // 2, 990)], fill=(255, 255, 255))
+
+# ======================= 발성은 노래의 재료 =======================
+def m1(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '발성 연습만 1년,', '노래는 그대로?')
+    for k, (a, mark, col, t0) in enumerate((('발성', '완료', GREEN, 0.6), ('노래', '?', RED_, 1.4))):
+        y = 720 + k * 220
+        if lt > t0:
+            d.rounded_rectangle((140, y, W - 140, y + 170), radius=24, fill=(44, 56, 76))
+            d.text((200, y + 40), a, font=DH(90), fill=TXT)
+            chip(d, W - 300, y + 85, mark, col, lt - t0 - 0.2, 70)
+    char_at(im, fi, T, (W - 555) // 2, H + 80, 3, lt > 2.0); d = ImageDraw.Draw(im)
+    return im
+
+def m2(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '발성은', '노래의 재료예요')
+    for k, (key, a, x) in enumerate((('meat', '호흡', 210), ('carrot', '성구', W // 2), ('egg', '공명', W - 210))):
+        t = lt - 0.2 - k * 0.45
+        if t > 0:
+            d.rounded_rectangle((x - 155, 700, x + 155, 1110), radius=30, fill=(52, 66, 88), outline=(78, 96, 124), width=4); d = ImageDraw.Draw(im)
+            sprite(im, RAW[key], x, 870, 250, t); d = ImageDraw.Draw(im)
+            chip(d, x, 1040, a, (255, 214, 120), t - 0.25)
+    if lt > 2.2: d.text((W // 2, 1220), '좋은 소리를 만드는 재료', font=DH(62), fill=SUB, anchor='ma')
+    footer(d); return im
+
+def m3(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '재료만 있으면', '아직 요리가 아니에요', c2=TXT)
+    for key, x, y in (('meat', 190, 900), ('carrot', 420, 880), ('egg', 300, 1060)): sprite(im, RAW[key], x, y, 200)
+    d = ImageDraw.Draw(im)
+    if lt > 0.8:
+        d.line((540, 960, 650, 960), fill=SUB, width=12); d.polygon([(650, 930), (700, 960), (650, 990)], fill=SUB)
+    if lt > 1.2:
+        d.ellipse((730, 820, 1010, 1100), fill=(236, 238, 242), outline=(170, 176, 186), width=8)
+        d.ellipse((790, 880, 950, 1040), outline=(200, 204, 212), width=4)
+        d.text((870, 900), '?', font=DH(120), fill=RED_, anchor='ma')
+    if lt > 2.0: d.text((W // 2, 1300), '요리를 해야 음식이 돼요', font=DH(64), fill=SUB, anchor='ma')
+    footer(d); return im
+
+PERF = (('어택', '어디서 커지는지', CHEST), ('강약', '크고 작게', HEAD), ('박자', '언제 들어가고 나오는지', (240, 150, 150)),
+        ('발음', '가사가 어떻게 들리는지', CHEST), ('숨', '어디서 쉬는지', HEAD))
+def m4(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '노래는', '재료로 하는 연주')
+    for k, (a, b, col) in enumerate(PERF):
+        t = lt - 0.5 - k * 0.55; y = 640 + k * 170
+        if t > 0:
+            chip(d, 220, y + 60, a, col, t, 64)
+            if t > 0.25: d.text((360, y + 30), b, font=DH(58), fill=TXT)
+    footer(d); return im
+
+def m5(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '같은 재료로도', '곡마다 다르게')
+    for k, (a, b1, b2, col) in enumerate((('단호한 곡', '앞에서 또렷하게', '박을 딱딱', CHEST), ('잔잔한 곡', '작게 시작해서', '천천히 키우기', HEAD))):
+        t = lt - 0.5 - k * 0.9
+        if t <= 0: continue
+        y = 640 + k * 420
+        d.rounded_rectangle((90, y, W - 90, y + 360), radius=28, fill=(44, 56, 76), outline=col, width=6)
+        d.text((140, y + 40), a, font=DH(76), fill=col)
+        d.text((140, y + 160), b1, font=DH(62), fill=TXT); d.text((140, y + 250), b2, font=DH(62), fill=TXT)
+    footer(d); return im
+
+def m6(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '발성은', '시작일 뿐이에요', c2=GREEN, y=300)
+    save_bubble(d, lt)
+    char_at(im, fi, T, (W - 555) // 2, H + 60, 3, lt < 2.0)
+    return im
+
+# ======================= 아포지오 =======================
+CX, CB = 40, 1500     # 캐릭터 위치 (scale 2)
+def gauge(d, val, col, label='호흡 압력', y=1560):
+    d.text((90, y - 60), label, font=DH(48), fill=SUB)
+    d.rounded_rectangle((90, y, W - 90, y + 70), radius=16, fill=(44, 56, 76))
+    if val > 0.01: d.rounded_rectangle((90, y, 90 + (W - 180) * min(1, val), y + 70), radius=16, fill=col)
+
+def voice_wave(d, lt, steady, col, y0=1080):
+    """캐릭터 입 쪽에서 오른쪽으로 나가는 소리 줄"""
+    pts = []
+    for i in range(0, 600, 6):
+        x = 430 + i; u = i / 600
+        if steady: a = 46
+        else: a = 70 * max(0.05, 1 - u * 1.25) * (0.55 + 0.45 * math.sin(i * 0.05 + lt * 9) * math.sin(i * 0.013))
+        pts.append((x, y0 + a * math.sin(i * 0.11 - lt * 12)))
+    d.line(pts, fill=col, width=7, joint='curve')
+
+def a1(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '숨 많이 마시면', '노래 잘 될까요?')
+    gauge(d, ease(lt / 2.0), HEAD, '숨의 양', y=820)
+    if lt > 2.1: chip(d, W - 220, 790, 'MAX', HEAD, lt - 2.1, 54)
+    char_at(im, fi, T, (W - 555) // 2, H + 60, 3, False)
+    return im
+
+def a2(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '양보다 중요한 건', '버티는 거예요', y=420)
+    char_at(im, fi, T, (W - 555) // 2, H + 60, 3, True)
+    return im
+
+def a3(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '그걸 이렇게 불러요', '아포지오', size=110, y=300)
+    if lt > 0.8: chip(d, W // 2, 720, "'기대다, 지지하다'", (255, 214, 120), lt - 0.8, 68)
+    char_at(im, fi, T, (W - 555) // 2, H + 60, 3, True)
+    return im
+
+def a4(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '들숨 때 넓어진 자세를', '노래하는 동안 그대로', size=88)
+    ch = char_at(im, fi, T, (W - 555) // 2, 1560, 3, False)
+    # 넓어진 몸통 표시 (들숨에 커지고 그대로 유지)
+    e = ease(lt / 1.0); cx, cy = W // 2, 1560 - 210
+    rx, ry = 220 + 70 * e, 150 + 40 * e
+    ov = Image.new('RGBA', im.size, (0, 0, 0, 0)); od = ImageDraw.Draw(ov)
+    od.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), outline=HEAD + (255,), width=8)
+    im.paste(Image.alpha_composite(im.convert('RGBA'), ov).convert('RGB')); d = ImageDraw.Draw(im)
+    if lt > 1.4: chip(d, W // 2, 1680, '유지', HEAD, lt - 1.4, 64)
+    return im
+
+def cmp_scene(bad):
+    def f(lt, fi, T):
+        im = BG0.copy(); d = ImageDraw.Draw(im)
+        if bad: headline(d, '숨을 세게 밀면', '소리가 흔들려요', c2=RED_)
+        else: headline(d, '기대서 버티면', '소리가 안정돼요', c2=GREEN)
+        char_at(im, fi, T, CX, CB, 2, True); d = ImageDraw.Draw(im)
+        t = lt - 0.4
+        if t > 0:
+            if bad: val = 0.95 * math.exp(-((t - 0.5) / 0.35) ** 2) + 0.25 * max(0, 1 - t / 3.5)
+            else: val = 0.6 * min(1, t / 0.4)
+            voice_wave(d, lt, not bad, RED_ if bad else GREEN)
+            gauge(d, val, RED_ if bad else GREEN)
+        return im
+    return f
+
+def a7(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '세게 미는 게 아니라', '기대서 버티기', c2=GREEN, y=300)
+    save_bubble(d, lt)
+    char_at(im, fi, T, (W - 555) // 2, H + 60, 3, lt < 2.0)
+    return im
+
+
+# ---- 01 수정: 발성은 여러 재료 중 하나, 그 재료들로 만드는 게 노래 ----
+INGS = (('meat', '발성'), ('carrot', '발음'), ('onion', '어택'), ('tomato', '볼륨'), ('egg', '박자'), ('salt', '숨'))
+def _grid(k):
+    c, r = k % 3, k // 3
+    return 200 + c * 340, 760 + r * 380
+def n2(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '노래에 들어가는', '재료는 이렇게 많아요')
+    for k, (key, a) in enumerate(INGS):
+        x, y = _grid(k); t = lt - 0.3 - k * 0.3
+        if t <= 0: continue
+        hi = k == 0
+        d.rounded_rectangle((x - 150, y - 170, x + 150, y + 170), radius=28, fill=(52, 66, 88), outline=(255, 210, 110) if hi else (78, 96, 124), width=8 if hi else 4)
+        sprite(im, RAW[key], x, y - 30, 200, t); d = ImageDraw.Draw(im)
+        chip(d, x, y + 110, a, (255, 214, 120) if hi else (210, 222, 236), t - 0.2, 58)
+    if lt > 2.6: d.text((W // 2, 1560), '그리고 더 많은 재료들', font=DH(54), fill=SUB, anchor='ma')
+    footer(d); return im
+
+def n3(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '이 재료들로', '만들어내는 게 노래예요')
+    m = ease((lt - 0.4) / 1.4)          # 재료가 가운데 접시로 모임
+    cx, cy = W // 2, 1120
+    for k, (key, a) in enumerate(INGS):
+        x0, y0 = _grid(k); x = x0 + (cx - x0) * m; y = y0 - 30 + (cy - y0 + 30) * m
+        if m < 0.98: sprite(im, RAW[key], x, y, int(200 * (1 - 0.6 * m)))
+    if m >= 0.98:
+        sprite(im, RAW['stew'], cx, cy, 520, lt - 1.8); d = ImageDraw.Draw(im)
+        chip(d, cx, cy + 320, '노래', GREEN, lt - 2.3, 80)
+    d = ImageDraw.Draw(im); footer(d); return im
+
+def n4(lt, fi, T):
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '발성 하나만으로는', '요리가 안 돼요', c2=RED_)
+    sprite(im, RAW['meat'], 330, 1000, 260); d = ImageDraw.Draw(im)
+    chip(d, 330, 1180, '발성', (255, 214, 120), 1.0, 58)
+    if lt > 0.8:
+        d.line((520, 1000, 640, 1000), fill=SUB, width=12); d.polygon([(640, 970), (690, 1000), (640, 1030)], fill=SUB)
+    if lt > 1.2:
+        d.ellipse((720, 860, 1000, 1140), fill=(236, 238, 242), outline=(170, 176, 186), width=8)
+        d.text((860, 930), '?', font=DH(120), fill=RED_, anchor='ma')
+    footer(d); return im
+
+def mis(lt, fi, T):   # 오해 바로잡기: 발성 = 노래 (X) → 재료 중 하나
+    im = BG0.copy(); d = ImageDraw.Draw(im)
+    headline(d, '많은 분들이', '이렇게 오해해요', c2=TXT)
+    if lt > 0.3:
+        d.text((W // 2, 760), '발성 = 노래', font=DH(170), fill=(255, 214, 120), anchor='ma')
+    if lt > 1.3:   # 빨간 X 스탬프
+        s = ease_back(min(1, (lt - 1.3) / 0.25)); r = int(150 * s)
+        cx, cy = W // 2, 850
+        d.line((cx - r, cy - r, cx + r, cy + r), fill=RED_, width=34); d.line((cx - r, cy + r, cx + r, cy - r), fill=RED_, width=34)
+    if lt > 2.0:
+        d.rounded_rectangle((90, 1120, W - 90, 1420), radius=30, fill=(44, 56, 76))
+        d.text((W // 2, 1160), '발성은 노래의 전부가 아니라', font=DH(68), fill=TXT, anchor='ma')
+        d.text((W // 2, 1265), '재료 중 하나일 뿐', font=DH(92), fill=GREEN, anchor='ma')
+    char_at(im, fi, T, W - 470, H + 80, 2, lt > 2.0)
+    return im
+
+EPS = {'mat': ([(3.8, m1), (4.4, mis), (4.6, n2), (4.4, n3), (3.6, n4), (6.0, concept_card('01', '발성', '', ['발성은 소리를 내는 모든 행위,', '그래서 노래의 원재료 중 하나일 뿐'], ['발성, 발음, 어택, 볼륨 등', '다양한 재료로', '만들어내는 것이 노래'])), (3.4, remember('발성은 노래의 전부가 아니라\n재료 중 하나일 뿐!'))], '보컬개념정리_01_발성과노래'),
+       'app': ([(3.8, a1), (3.0, a2), (3.6, a3), (4.0, a4), (4.6, cmp_scene(True)), (4.6, cmp_scene(False)), (4.6, concept_card('03', '아포지오', 'appoggio', ["'기대다, 지지하다'", '들숨 때 넓어진 몸의 자세를', '노래하는 동안 유지하는 것'], ['세게 미는 게 아니라', '기대서 버티기'])), (3.4, remember('세게 밀지 말고, 기대서 버티기!'))], '보컬개념정리_03_아포지오')}
+
+if __name__ == '__main__':
+    key = sys.argv[1]; SC, name = EPS[key]
+    st = np.cumsum([0] + [s[0] for s in SC]); total = float(st[-1])
+    if len(sys.argv) > 2:
+        picks = [(i, d * 0.8) for i, (d, _) in enumerate(SC)]
+        sh = Image.new('RGB', (270 * len(picks), 480))
+        for j, (i, lt) in enumerate(picks): sh.paste(SC[i][1](lt, 10, lt).resize((270, 480)), (j * 270, 0))
+        sh.save(f'/tmp/rd_{key}.png'); sys.exit()
+    out = np.zeros(int((total + 1) * SR))
+    def put(t, a, g): i = int(t * SR); out[i:i + len(a)] += a[:len(out) - i] * g
+    for s in st[1:-1]: put(s, sfx_swipe(), 0.12)
+    if key == 'mat':
+        put(st[0] + 0.6, sfx_pop(), 0.22); put(st[0] + 1.4, sfx_pop(), 0.22)
+        put(st[1] + 1.3, sfx_stamp(), 0.2)                                   # 오해 X 스탬프
+        for k in range(6): put(st[2] + 0.3 + k * 0.3, sfx_pop(), 0.18)      # 재료 카드 6장
+        put(st[3] + 1.8, sfx_pop(), 0.22)                                    # 요리 완성
+        put(st[6] + 0.0, sfx_pop(), 0.2)                                     # 기억해 두세요
+    else:
+        put(st[2] + 0.8, sfx_pop(), 0.22); put(st[3] + 1.4, sfx_pop(), 0.22); put(st[-2], sfx_pop(), 0.2)
+    out = out * 0.5   # 효과음 전체 볼륨 낮춤 (정규화로 다시 키우지 않음)
+    os.makedirs('/home/claude/out/새디자인', exist_ok=True)
+    print(encode(f'/home/claude/out/새디자인/{name}.mp4', SC, total, out), total)
